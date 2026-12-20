@@ -42,4 +42,7 @@ jobs:
       - name: Scan image for high and critical vulnerabilities
         env:
           TARGET_IMAGE: ${{ matrix.image }}
-        run: docker run --rm aquasec/trivy:0.69.3 image --timeout 10m --severity HIGH,CRITICAL --exit-code 1 "$TARGET_IMAGE"
+        run: |
+          docker pull "$TARGET_IMAGE"
+          docker save "$TARGET_IMAGE" -o /tmp/werk-image.tar
+          docker run --rm -v /tmp/werk-image.tar:/image.tar:ro aquasec/trivy:0.69.3 image --input /image.tar --timeout 10m --severity HIGH,CRITICAL --exit-code 1
