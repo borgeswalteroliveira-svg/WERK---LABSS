@@ -1,0 +1,28 @@
+name: WERK n8n source rebuild feasibility
+on:
+  push:
+    paths:
+      - '.github/workflows/n8n-source-rebuild.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Resolve pinned source and inspect official build
+        run: |
+          set -eu
+          image=docker.n8n.io/n8nio/n8n@sha256:e58f2e66fe8f22ddc13445a3eb7bdbb9417e68fb24565fd680b1db87767ede04
+          docker pull "$image"
+          revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
+          [[ "$revision" =~ ^[a-f0-9]{40}$ ]]
+          git clone --filter=blob:none https://github.com/n8n-io/n8n.git /tmp/n8n-source
+          cd /tmp/n8n-source
+          git checkout --detach "$revision"
+          git rev-parse HEAD
+          node -p 'JSON.stringify({engines:require("./package.json").engines,packageManager:require("./package.json").packageManager,scripts:require("./package.json").scripts},null,2)'
+          find . -name Dockerfile -not -path '*/node_modules/*'
+          git grep -n -E '"(mongodb|tar|vue-i18n|tedious)"[[:space:]]*:' -- '*package.json' || true
+          echo 'Source discovery only; no production approval.'
