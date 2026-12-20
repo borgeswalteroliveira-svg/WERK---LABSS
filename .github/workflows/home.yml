@@ -1,0 +1,26 @@
+name: WERK Lab home automation validation
+on:
+  push:
+    paths:
+      - '.github/workflows/home.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  home:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Start isolated Home Assistant
+        run: docker run -d --name werk-home -p 127.0.0.1:8123:8123 ghcr.io/home-assistant/home-assistant:2026.11.3
+      - name: Verify HTTP readiness
+        run: |
+          for i in $(seq 1 90); do
+            if curl -fsSL http://127.0.0.1:8123/ -o /tmp/home.html && test -s /tmp/home.html; then exit 0; fi
+            sleep 3
+          done
+          docker logs werk-home
+          exit 1
+      - name: Cleanup
+        if: always()
+        run: docker rm -f werk-home || true
