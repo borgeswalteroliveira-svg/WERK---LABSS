@@ -1,0 +1,28 @@
+name: WERK MCP policy prototype
+on:
+  push:
+    paths:
+      - '.github/workflows/mcp-policy.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Test default-deny authorization
+        run: |
+          python3 - <<'PY'
+          import unittest
+          def allowed(role, action, environment):
+              return environment == 'lab' and action in {'health.read','inventory.read'} and role in {'observer','operator'}
+          class Policy(unittest.TestCase):
+              def test_reads(self):
+                  self.assertTrue(allowed('observer','health.read','lab'))
+                  self.assertTrue(allowed('operator','inventory.read','lab'))
+              def test_denials(self):
+                  for role,action,env in [('operator','deploy','lab'),('operator','health.read','production'),('unknown','health.read','lab'),('operator','unknown','lab'),('operator','health.read','unknown'),('observer','secrets.read','lab')]:
+                      self.assertFalse(allowed(role,action,env))
+          unittest.main(verbosity=2)
+          PY
