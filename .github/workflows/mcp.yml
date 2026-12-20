@@ -1,0 +1,35 @@
+name: WERK Lab MCP validation
+on:
+  push:
+    paths:
+      - '.github/workflows/mcp.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mcp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install FastMCP
+        run: |
+          python3 -m venv /tmp/werk-mcp
+          /tmp/werk-mcp/bin/pip install fastmcp==2.12.4
+      - name: Verify in-memory MCP client and tool
+        run: |
+          /tmp/werk-mcp/bin/python - <<'PY'
+          import asyncio
+          from fastmcp import FastMCP, Client
+          mcp = FastMCP('WERK Lab')
+          @mcp.tool
+          def health() -> str:
+              return 'ok'
+          async def main():
+              async with Client(mcp) as client:
+                  tools = await client.list_tools()
+                  assert any(t.name == 'health' for t in tools)
+                  result = await client.call_tool('health', {})
+                  assert not result.is_error
+                  assert result.content[0].text == 'ok'
+          asyncio.run(main())
+          PY
