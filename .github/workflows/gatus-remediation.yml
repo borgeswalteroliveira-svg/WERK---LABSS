@@ -23,6 +23,11 @@ jobs:
           git checkout --detach "$revision"
           echo "Source revision: $revision"
           go version
+          # Permit unprivileged ICMP datagram sockets only for the ephemeral runner group.
+          original_ping_range=$(cat /proc/sys/net/ipv4/ping_group_range)
+          trap 'sudo sysctl -w "net.ipv4.ping_group_range=$original_ping_range" >/dev/null' EXIT
+          runner_gid=$(id -g)
+          sudo sysctl -w "net.ipv4.ping_group_range=$runner_gid $runner_gid"
           echo 'Baseline upstream ICMP tests'
           go test -count=1 -run '^(TestPing|TestIntegrationEvaluateHealthForICMP)$' ./client ./config/endpoint > /tmp/baseline.log 2>&1 || true
           cat /tmp/baseline.log
