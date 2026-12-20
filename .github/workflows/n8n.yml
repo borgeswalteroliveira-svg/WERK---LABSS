@@ -1,0 +1,27 @@
+name: WERK Lab n8n validation
+on:
+  push:
+    paths:
+      - '.github/workflows/n8n.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  n8n:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Start isolated n8n instance
+        run: |
+          docker run -d --name werk-n8n -p 127.0.0.1:5678:5678 -e N8N_DIAGNOSTICS_ENABLED=false -e N8N_VERSION_NOTIFICATIONS_ENABLED=false docker.n8n.io/n8nio/n8n:1.123.0
+      - name: Check readiness
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:5678/healthz/readiness; then exit 0; fi
+            sleep 3
+          done
+          docker logs werk-n8n
+          exit 1
+      - name: Cleanup
+        if: always()
+        run: docker rm -f werk-n8n || true
