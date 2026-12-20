@@ -11,6 +11,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
+      - name: Authenticate registry when configured
+        env:
+          REGISTRY_USER: ${{ secrets.N8N_REGISTRY_USER }}
+          REGISTRY_TOKEN: ${{ secrets.N8N_REGISTRY_TOKEN }}
+        run: |
+          set -eu
+          if [ -n "$REGISTRY_USER" ] && [ -n "$REGISTRY_TOKEN" ]; then
+            printf '%s' "$REGISTRY_TOKEN" | docker login docker.n8n.io --username "$REGISTRY_USER" --password-stdin
+          else
+            echo 'No registry credentials configured; anonymous rate limits apply.'
+          fi
       - name: Patch base packages and validate
         run: |
           set -eu
@@ -25,4 +36,6 @@ jobs:
           docker run --rm -v /tmp/n8n-patched.tar:/image.tar:ro aquasec/trivy:0.69.3 image --input /image.tar --severity HIGH,CRITICAL --exit-code 1 --timeout 10m
       - name: Cleanup
         if: always()
-        run: docker rm -f werk-n8n-patched || true
+        run: |
+          docker rm -f werk-n8n-patched 2>/dev/null || true
+          docker logout docker.n8n.io >/dev/null 2>&1 || true
