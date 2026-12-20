@@ -1,0 +1,29 @@
+name: WERK Lab Gatus candidate
+on:
+  push:
+    paths:
+      - '.github/workflows/gatus.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Resolve candidate and test monitoring
+        run: |
+          set -eu
+          docker pull ghcr.io/twin/gatus:latest
+          image=$(docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/twin/gatus:latest)
+          echo "Candidate digest: $image"
+          mkdir -p /tmp/gatus-config
+          printf 'endpoints:\n  - name: synthetic\n    url: http://127.0.0.1:8080/health\n    interval: 10s\n    conditions:\n      - "[STATUS] == 200"\n' > /tmp/gatus-config/config.yaml
+          docker run -d --name werk-gatus -p 127.0.0.1:8080:8080 -v /tmp/gatus-config:/config:ro "$image"
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/health && break; sleep 2; done
+          curl -fsS http://127.0.0.1:8080/health
+          docker save ghcr.io/twin/gatus:latest -o /tmp/gatus.tar
+          docker run --rm -v /tmp/gatus.tar:/image.tar:ro aquasec/trivy:0.69.3 image --input /image.tar --severity HIGH,CRITICAL --exit-code 1 --timeout 10m
+      - name: Cleanup
+        if: always()
+        run: docker rm -f werk-gatus || true
