@@ -26,6 +26,10 @@ jobs:
           go mod download github.com/go-jose/go-jose/v4@v4.1.6 golang.org/x/image@v0.45.0 golang.org/x/net@v0.64.0
           go get github.com/go-jose/go-jose/v4@v4.1.6 golang.org/x/image@v0.45.0 golang.org/x/net@v0.64.0
           go mod tidy
-          go test ./...
           go build ./...
+          echo 'ICMP environment diagnostics'
+          cat /proc/sys/net/ipv4/ping_group_range
+          id
+          ping -c 1 -W 2 127.0.0.1
+          go test ./...
           git diff --stat
