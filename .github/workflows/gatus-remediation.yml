@@ -23,6 +23,19 @@ jobs:
           git checkout --detach "$revision"
           echo "Source revision: $revision"
           go version
+          echo 'Baseline upstream ICMP tests'
+          go test -count=1 -run '^(TestPing|TestIntegrationEvaluateHealthForICMP) github.com/go-jose/go-jose/v4@v4.1.6 golang.org/x/image@v0.45.0 golang.org/x/net@v0.64.0
+          go get github.com/go-jose/go-jose/v4@v4.1.6 golang.org/x/image@v0.45.0 golang.org/x/net@v0.64.0
+          go mod tidy
+          go build ./...
+          echo 'ICMP environment diagnostics'
+          cat /proc/sys/net/ipv4/ping_group_range
+          id
+          ping -c 1 -W 2 127.0.0.1
+          go test -count=1 ./...
+          git diff --stat
+ ./client ./config/endpoint > /tmp/baseline.log 2>&1 || true
+          cat /tmp/baseline.log
           go mod download github.com/go-jose/go-jose/v4@v4.1.6 golang.org/x/image@v0.45.0 golang.org/x/net@v0.64.0
           go get github.com/go-jose/go-jose/v4@v4.1.6 golang.org/x/image@v0.45.0 golang.org/x/net@v0.64.0
           go mod tidy
