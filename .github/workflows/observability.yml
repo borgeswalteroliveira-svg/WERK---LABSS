@@ -1,0 +1,27 @@
+name: WERK Lab observability SDK validation
+on:
+  push:
+    paths:
+      - '.github/workflows/observability.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sdk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Install Langfuse SDK
+        run: |
+          python3 -m venv /tmp/werk-observe
+          /tmp/werk-observe/bin/pip install langfuse==3.5.0
+      - name: Verify offline SDK initialization
+        run: |
+          /tmp/werk-observe/bin/python - <<'PY'
+          from langfuse import Langfuse
+          client = Langfuse(public_key='pk-lf-test', secret_key='sk-lf-test', host='http://127.0.0.1:9', tracing_enabled=False)
+          with client.start_as_current_span(name='synthetic-test'):
+              pass
+          client.flush()
+          print('Offline SDK initialization passed')
+          PY
