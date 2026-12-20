@@ -1,0 +1,31 @@
+name: WERK Gatus remediation feasibility
+on:
+  push:
+    paths:
+      - '.github/workflows/gatus-remediation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Resolve source and verify fixes
+        run: |
+          set -eu
+          image=ghcr.io/twin/gatus@sha256:2381674fb70765fb4c86a01f24308e5cdc56b5268749537eddb00f42ba91b933
+          docker pull "$image"
+          revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
+          [[ "$revision" =~ ^[a-f0-9]{40}$ ]]
+          git clone https://github.com/TwiN/gatus.git /tmp/gatus
+          cd /tmp/gatus
+          git checkout --detach "$revision"
+          echo "Source revision: $revision"
+          go version
+          go mod download github.com/go-jose/go-jose/v4@v4.1.6 golang.org/x/image@v0.45.0 golang.org/x/net@v0.64.0
+          go get github.com/go-jose/go-jose/v4@v4.1.6 golang.org/x/image@v0.45.0 golang.org/x/net@v0.64.0
+          go mod tidy
+          go test ./...
+          go build ./...
+          git diff --stat
