@@ -1,0 +1,28 @@
+name: WERK n8n remediation
+on:
+  push:
+    paths:
+      - '.github/workflows/n8n-remediation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  patch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Patch base packages and validate
+        run: |
+          set -eu
+          mkdir -p /tmp/werk-n8n
+          cd /tmp/werk-n8n
+          printf '%s\n' 'FROM docker.n8n.io/n8nio/n8n@sha256:e58f2e66fe8f22ddc13445a3eb7bdbb9417e68fb24565fd680b1db87767ede04' 'USER root' 'RUN apk upgrade --no-cache' 'USER node' > Dockerfile
+          docker build -t werk-n8n:patched .
+          docker run -d --name werk-n8n-patched -p 127.0.0.1:5678:5678 -e N8N_ENCRYPTION_KEY="$(openssl rand -hex 32)" -e N8N_DIAGNOSTICS_ENABLED=false werk-n8n:patched
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:5678/healthz/readiness && break; sleep 3; done
+          curl -fsS http://127.0.0.1:5678/healthz/readiness
+          docker save werk-n8n:patched -o /tmp/n8n-patched.tar
+          docker run --rm -v /tmp/n8n-patched.tar:/image.tar:ro aquasec/trivy:0.69.3 image --input /image.tar --severity HIGH,CRITICAL --exit-code 1 --timeout 10m
+      - name: Cleanup
+        if: always()
+        run: docker rm -f werk-n8n-patched || true
