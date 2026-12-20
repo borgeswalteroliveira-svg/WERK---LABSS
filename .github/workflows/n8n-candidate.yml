@@ -1,0 +1,27 @@
+name: WERK Lab n8n upgrade candidate
+on:
+  push:
+    paths:
+      - '.github/workflows/n8n-candidate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Resolve and test candidate
+        run: |
+          set -eu
+          docker pull docker.n8n.io/n8nio/n8n:latest
+          image=$(docker image inspect --format '{{index .RepoDigests 0}}' docker.n8n.io/n8nio/n8n:latest)
+          echo "Candidate digest: $image"
+          docker run -d --name werk-n8n-candidate -p 127.0.0.1:5678:5678 -e N8N_ENCRYPTION_KEY="$(openssl rand -hex 32)" -e N8N_DIAGNOSTICS_ENABLED=false "$image"
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:5678/healthz/readiness && break; sleep 3; done
+          curl -fsS http://127.0.0.1:5678/healthz/readiness
+          docker save docker.n8n.io/n8nio/n8n:latest -o /tmp/n8n.tar
+          docker run --rm -v /tmp/n8n.tar:/image.tar:ro aquasec/trivy:0.69.3 image --input /image.tar --severity HIGH,CRITICAL --exit-code 1 --timeout 10m
+      - name: Cleanup
+        if: always()
+        run: docker rm -f werk-n8n-candidate || true
