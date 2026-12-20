@@ -22,7 +22,7 @@ jobs:
           umask 077
           openssl rand -hex 32 > "$work/password"
           restic_run() {
-            docker run --rm -v "$work:/work" -e RESTIC_REPOSITORY=/work/repo -e RESTIC_PASSWORD_FILE=/work/password restic/restic:0.18.0 "$@"
+            docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$work:/work" -e RESTIC_REPOSITORY=/work/repo -e RESTIC_PASSWORD_FILE=/work/password restic/restic:0.18.0 "$@"
           }
           restic_run init
           restic_run backup /work/source
