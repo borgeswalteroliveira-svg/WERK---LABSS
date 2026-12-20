@@ -1,0 +1,26 @@
+name: WERK Lab monitoring validation
+on:
+  push:
+    paths:
+      - '.github/workflows/monitor.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  monitor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Start isolated monitor
+        run: docker run -d --name werk-kuma -p 127.0.0.1:3001:3001 louislam/uptime-kuma:1.23.16
+      - name: Check HTTP readiness
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsSL http://127.0.0.1:3001/ -o /tmp/kuma.html && test -s /tmp/kuma.html; then exit 0; fi
+            sleep 3
+          done
+          docker logs werk-kuma
+          exit 1
+      - name: Cleanup
+        if: always()
+        run: docker rm -f werk-kuma || true
