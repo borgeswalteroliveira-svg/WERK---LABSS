@@ -1,0 +1,48 @@
+name: WERK MCP gateway integration
+on:
+  push:
+    paths:
+      - '.github/workflows/mcp-gateway.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gateway:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Install pinned SDK
+        run: python3 -m pip install fastmcp==2.12.4
+      - name: Test isolated gateway
+        run: |
+          python3 - <<'PY'
+          import asyncio
+          from fastmcp import FastMCP, Client
+          from fastmcp.exceptions import ToolError
+          def gateway(role):
+              mcp = FastMCP("WERK lab")
+              @mcp.tool
+              def health_read(environment: str) -> str:
+                  if role not in ("observer", "operator") or environment != "lab":
+                      raise ToolError("Access denied")
+                  return "lab healthy"
+              return mcp
+          async def main():
+              async with Client(gateway("observer")) as client:
+                  result = await client.call_tool("health_read", {"environment":"lab"})
+                  assert "lab healthy" in str(result)
+                  try:
+                      await client.call_tool("health_read", {"environment":"production"})
+                  except ToolError:
+                      pass
+                  else:
+                      raise AssertionError("production allowed")
+              async with Client(gateway("unknown")) as client:
+                  try:
+                      await client.call_tool("health_read", {"environment":"lab"})
+                  except ToolError:
+                      pass
+                  else:
+                      raise AssertionError("unknown role allowed")
+          asyncio.run(main())
+          PY
