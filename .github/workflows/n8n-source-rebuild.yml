@@ -17,7 +17,13 @@ jobs:
           image=docker.n8n.io/n8nio/n8n@sha256:e58f2e66fe8f22ddc13445a3eb7bdbb9417e68fb24565fd680b1db87767ede04
           docker pull "$image"
           revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
-          [[ "$revision" =~ ^[a-f0-9]{40}$ ]]
+          if ! [[ "$revision" =~ ^[a-f0-9]{40}$ ]]; then
+            echo 'Image revision label absent or invalid; collecting version evidence.'
+            docker image inspect --format '{{json .Config.Labels}}' "$image"
+            docker run --rm --network none --entrypoint n8n "$image" --version
+            echo 'A verified source revision is required before rebuilding.'
+            exit 1
+          fi
           git clone --filter=blob:none https://github.com/n8n-io/n8n.git /tmp/n8n-source
           cd /tmp/n8n-source
           git checkout --detach "$revision"
