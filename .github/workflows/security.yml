@@ -1,0 +1,19 @@
+name: WERK Lab security validation
+on:
+  push:
+    paths:
+      - '.github/workflows/security.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Validate Gitleaks
+        run: docker run --rm ghcr.io/gitleaks/gitleaks:v8.24.2 version
+      - name: Validate Trivy
+        run: docker run --rm aquasec/trivy:0.69.3 --version
+      - name: Validate Restic
+        run: docker run --rm restic/restic:0.18.0 version
