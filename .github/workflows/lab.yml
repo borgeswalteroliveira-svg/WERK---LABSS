@@ -1,0 +1,22 @@
+name: WERK Lab smoke test
+on:
+  push:
+    paths:
+      - '.github/workflows/lab.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify runner tools
+        run: |
+          set -eu
+          python3 --version
+          git --version
+          docker --version
+          node --version
+      - name: Verify Docker execution
+        run: docker run --rm hello-world
