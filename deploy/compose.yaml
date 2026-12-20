@@ -1,0 +1,23 @@
+name: werk-lab
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:1.123.0
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:5678:5678'
+    environment:
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Set a unique encryption key}
+      N8N_DIAGNOSTICS_ENABLED: 'false'
+      N8N_VERSION_NOTIFICATIONS_ENABLED: 'false'
+    volumes:
+      - n8n_data:/home/node/.n8n
+  uptime-kuma:
+    image: louislam/uptime-kuma:1.23.16
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:3001:3001'
+    volumes:
+      - kuma_data:/app/data
+volumes:
+  n8n_data:
+  kuma_data:
