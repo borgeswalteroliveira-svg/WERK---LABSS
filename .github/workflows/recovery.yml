@@ -1,0 +1,32 @@
+name: WERK Guard recovery validation
+on:
+  push:
+    paths:
+      - '.github/workflows/recovery.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Backup and restore synthetic files
+        run: |
+          set -eu
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          mkdir -p "$work/source" "$work/repo" "$work/restore"
+          printf 'WERK recovery test\n' > "$work/source/sample.txt"
+          dd if=/dev/urandom of="$work/source/sample.bin" bs=1024 count=64 status=none
+          umask 077
+          openssl rand -hex 32 > "$work/password"
+          restic_run() {
+            docker run --rm -v "$work:/work" -e RESTIC_REPOSITORY=/work/repo -e RESTIC_PASSWORD_FILE=/work/password restic/restic:0.18.0 "$@"
+          }
+          restic_run init
+          restic_run backup /work/source
+          restic_run check --read-data
+          restic_run restore latest --target /work/restore
+          diff -r "$work/source" "$work/restore/work/source"
+          echo 'Recovery verified byte-for-byte'
