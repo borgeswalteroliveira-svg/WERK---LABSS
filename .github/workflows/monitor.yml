@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Start isolated monitor
-        run: docker run -d --name werk-kuma -p 127.0.0.1:3001:3001 louislam/uptime-kuma:1.23.16
+        run: docker run -d --name werk-kuma -p 127.0.0.1:3001:3001 louislam/uptime-kuma:2.5.13
       - name: Check HTTP readiness
         run: |
           for i in $(seq 1 60); do
