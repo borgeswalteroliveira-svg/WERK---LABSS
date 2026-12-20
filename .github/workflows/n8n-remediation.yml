@@ -36,7 +36,11 @@ jobs:
             apt-get) upgrade='apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && rm -rf /var/lib/apt/lists/*' ;;
             microdnf) upgrade='microdnf upgrade -y && microdnf clean all' ;;
             dnf) upgrade='dnf upgrade -y && dnf clean all' ;;
-            *) echo '::error::No supported package manager in runtime image; use a verified upstream rebuild or fixed image digest.'; exit 1 ;;
+            *) echo '::notice::Immutable runtime; scanning original pinned image for current findings.'
+               docker save "$image" -o /tmp/n8n-patched.tar
+               docker run --rm -v /tmp/n8n-patched.tar:/image.tar:ro aquasec/trivy:0.69.3 image --input /image.tar --severity HIGH,CRITICAL --exit-code 1 --timeout 10m
+               echo '::error::No package manager; remediation and startup gates remain incomplete.'
+               exit 1 ;;
           esac
           printf '%s\n' "FROM $image" 'USER root' "RUN $upgrade" 'USER node' > Dockerfile
           docker build -t werk-n8n:patched .
