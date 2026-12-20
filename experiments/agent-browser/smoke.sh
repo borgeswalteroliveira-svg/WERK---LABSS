@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
+# Use only a disposable profile against the synthetic loopback fixture.
 set -euo pipefail
-# Run only in a disposable environment without credentials.
-: "${AGENT_BROWSER_VERSION:?Set an audited exact agent-browser version}"
-[[ "$AGENT_BROWSER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
-export PATH="$PWD/node_modules/.bin:$PATH"
-npm install --no-save --ignore-scripts "agent-browser@$AGENT_BROWSER_VERSION"
-agent-browser install
-trap 'agent-browser close || true' EXIT
-agent-browser open https://example.com
-agent-browser snapshot -i
-agent-browser get url | grep -F 'https://example.com'
-agent-browser get title | grep -F 'Example Domain'
-printf 'Smoke test passed\n'
+[[ $# == 1 && "$1" =~ ^http://127\.0\.0\.1:[0-9]+/$ ]] || exit 2
+ab() { agent-browser --session werk-lab "$@"; }
+trap 'ab close >/dev/null 2>&1 || :' EXIT
+ab --version | grep -Fx 'agent-browser 0.45.1'
+ab open "$1"
+ab get url | grep -Fx "$1"
+ab get title | grep -Fx 'WERK Lab'
+ab snapshot -i | grep -F 'Validate'
+ab click '#run'
+ab get text '#result' | grep -Fx 'api,ui'
+echo 'Browser OK: snapshot, click and queue output'

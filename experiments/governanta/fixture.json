@@ -1,0 +1,11 @@
+{
+ "id": "WerkLabSmoke0001",
+ "name": "WERK Lab synthetic input",
+ "active": false,
+ "settings": {"executionOrder":"v1"},
+ "nodes":[
+  {"id":"d32a2113-70a7-42c1-a8f8-539197762048","name":"Start","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
+  {"id":"3a12c7d3-9d60-497a-8a94-e796c90ac140","name":"Queue","type":"n8n-nodes-base.set","typeVersion":3.4,"position":[240,0],"parameters":{"mode":"raw","jsonOutput":"{\"mode\":\"simulation\",\"tasks\":[{\"key\":\"ui\",\"priority\":2},{\"key\":\"api\",\"priority\":0},{\"key\":\"ui\",\"priority\":1},{\"key\":\"done\",\"priority\":1,\"closed\":true}]}","options":{}}}
+ ],
+ "connections":{"Start":{"main":[[{"node":"Queue","type":"main","index":0}]]}}
+}

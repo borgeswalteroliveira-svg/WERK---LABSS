@@ -1,0 +1,48 @@
+name: WERK Lab integrated simulation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, lab/agent-browser-smoke]
+    paths:
+      - '.github/workflows/governanta-lab.yml'
+      - 'experiments/governanta/**'
+      - 'experiments/agent-browser/**'
+permissions:
+  contents: read
+concurrency:
+  group: simulation-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: experiments/governanta
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Verify tools and locked dependencies
+        run: |
+          set -euo pipefail
+          command -v tmux || (sudo apt-get update && sudo apt-get install -y tmux)
+          command -v google-chrome || command -v chromium
+          for dir in tools manager flow; do
+            (cd "$dir"; npm ci --ignore-scripts --no-audit --no-fund; npm audit --omit=dev --audit-level=high)
+          done
+      - name: Compile SQLite and PTY bindings
+        run: |
+          set -euo pipefail
+          export npm_config_nodedir="$(dirname "$(dirname "$(command -v node)")")"
+          export npm_config_build_from_source=true
+          (cd manager && npm rebuild node-pty)
+          (cd flow && npm rebuild sqlite3)
+      - name: Exercise isolated workflow and browser
+        run: |
+          env -i PATH="$PATH" USER="$(id -un)" LANG=C.UTF-8 bash check.sh
