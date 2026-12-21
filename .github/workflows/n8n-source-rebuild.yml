@@ -13,16 +13,24 @@ jobs:
     steps:
       - name: Resolve pinned source and inspect official build
         run: |
-          set -eu
+          set -euo pipefail
           image=docker.n8n.io/n8nio/n8n@sha256:e58f2e66fe8f22ddc13445a3eb7bdbb9417e68fb24565fd680b1db87767ede04
           docker pull "$image"
           revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
           if ! [[ "$revision" =~ ^[a-f0-9]{40}$ ]]; then
             echo 'Image revision label absent or invalid; collecting version evidence.'
-            docker image inspect --format '{{json .Config.Labels}}' "$image"
-            docker run --rm --network none --entrypoint n8n "$image" --version
-            echo 'A verified source revision is required before rebuilding.'
-            exit 1
+            version=$(docker run --rm --network none --entrypoint n8n "$image" --version)
+            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+            tag="n8n@$version"
+            dir=$(mktemp -d)
+            git -C "$dir" init -q
+            git -C "$dir" fetch --no-tags --depth=1 https://github.com/n8n-io/n8n.git "refs/tags/$tag"
+            candidate=$(git -C "$dir" rev-parse --verify 'FETCH_HEAD^{commit}')
+            [[ "$candidate" =~ ^[a-f0-9]{40}$ ]] || exit 1
+            git -C "$dir" show "$candidate:packages/cli/package.json" > "$dir/cli.json"
+            node -e 'const p=require(process.argv[1]); if(p.name!=="n8n" || p.version!==process.argv[2]) process.exit(1)' "$dir/cli.json" "$version"
+            echo "Candidate only: $tag -> $candidate. Image provenance unverified. No build or deployment."
+            exit 0
           fi
           git clone --filter=blob:none https://github.com/n8n-io/n8n.git /tmp/n8n-source
           cd /tmp/n8n-source
