@@ -9,7 +9,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - name: Resolve source and verify fixes
         run: |
@@ -18,7 +18,8 @@ jobs:
           docker pull "$image"
           revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
           [[ "$revision" =~ ^[a-f0-9]{40}$ ]]
-          git clone https://github.com/TwiN/gatus.git /tmp/gatus
+          test "$revision" = e60c431f1a7012222aa290c31a297e8c12b8e665
+          git clone --filter=blob:none --no-checkout https://github.com/TwiN/gatus.git /tmp/gatus
           cd /tmp/gatus
           git checkout --detach "$revision"
           echo "Source revision: $revision"
@@ -39,3 +40,51 @@ jobs:
           ping -c 1 -W 2 127.0.0.1
           go test -count=1 ./...
           git diff --stat
+          go mod verify
+          CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/gatus" .
+      - name: Build and exercise patched monitoring image
+        shell: bash
+        run: |
+          set -euo pipefail
+          build=$(mktemp -d)
+          cp "$RUNNER_TEMP/gatus" "$build/gatus"
+          cp /etc/ssl/certs/ca-certificates.crt "$build/ca.crt"
+          cd "$build"
+          cat >config.yaml <<'CONFIG'
+          endpoints:
+            - name: synthetic
+              url: http://127.0.0.1:8080/health
+              interval: 10s
+              conditions:
+                - "[STATUS] == 200"
+          CONFIG
+          cat >Dockerfile <<'DOCKER'
+          FROM scratch
+          COPY gatus /gatus
+          COPY ca.crt /etc/ssl/certs/ca-certificates.crt
+          COPY config.yaml /config/config.yaml
+          ENV GATUS_CONFIG_PATH=/config/config.yaml
+          USER 65532:65532
+          ENTRYPOINT ["/gatus"]
+          DOCKER
+          chmod 755 gatus
+          chmod 644 ca.crt config.yaml
+          docker build -t werk-gatus:lab .
+          docker image inspect --format 'Built {{.Id}}' werk-gatus:lab
+          docker run -d --name lab-gatus --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:18080:8080 werk-gatus:lab
+          trap 'docker rm -f lab-gatus >/dev/null || :' EXIT
+          for i in {1..30}; do
+            if curl -fs --max-time 3 http://127.0.0.1:18080/api/v1/endpoints/statuses | jq -e 'any(.[]; .name=="synthetic" and any(.results[]?; .success==true))' >/dev/null; then
+              echo 'Synthetic endpoint observed successfully'
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs --tail 20 lab-gatus
+          exit 1
+      - name: Scan exact rebuilt image
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker save werk-gatus:lab -o "$RUNNER_TEMP/gatus.tar"
+          docker run --rm -v "$RUNNER_TEMP/gatus.tar:/image.tar:ro" aquasec/trivy@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c image --input /image.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --timeout 10m

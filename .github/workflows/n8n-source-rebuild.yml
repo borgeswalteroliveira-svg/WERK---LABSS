@@ -9,26 +9,41 @@ permissions:
 jobs:
   source:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
-      - name: Resolve pinned source and inspect official build
+      - name: Check official release, source and immutable image
+        shell: bash
         run: |
-          set -eu
+          set -euo pipefail
           image=docker.n8n.io/n8nio/n8n@sha256:e58f2e66fe8f22ddc13445a3eb7bdbb9417e68fb24565fd680b1db87767ede04
+          source=97fb172491482f8cf3767695493857be36541501
+          release=3.6.8
+          remote=https://github.com/n8n-io/n8n.git
+          ref="refs/tags/n8n@$release"
+          actual=$(git ls-remote --exit-code --refs "$remote" "$ref" | cut -f1)
+          test "$actual" = "$source"
+          mkdir -p "$RUNNER_TEMP/n8n-src"
+          cd "$RUNNER_TEMP/n8n-src"
+          git init --quiet
+          git fetch --quiet --filter=blob:none --depth=1 "$remote" "$ref"
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$source"
+          git checkout --quiet "$source" -- package.json packages/cli/package.json docker/images/n8n/Dockerfile docker/docker-bake.hcl pnpm-workspace.yaml
+          sha256sum --check <<'HASHES'
+          19ab41e96c721ec18b623f20c0cb7f2226d1a034385ff79dae9f31100bb63849  packages/cli/package.json
+          cc7af8d5f48bd85cee332632f37f029eb2554ddf31b34e63e97d26178f4fc97d  docker/images/n8n/Dockerfile
+          HASHES
+          jq -e --arg expected "$release" '.version == $expected' packages/cli/package.json
+          jq -e --arg expected "$release" '.version == $expected and .packageManager == "pnpm@12.4.2" and .scripts["build:n8n"] != null' package.json
           docker pull "$image"
-          revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
-          if ! [[ "$revision" =~ ^[a-f0-9]{40}$ ]]; then
-            echo 'Image revision label absent or invalid; collecting version evidence.'
-            docker image inspect --format '{{json .Config.Labels}}' "$image"
-            docker run --rm --network none --entrypoint n8n "$image" --version
-            echo 'A verified source revision is required before rebuilding.'
-            exit 1
+          labels=$(docker image inspect --format '{{json .Config.Labels}}' "$image")
+          test "$(jq -r '."org.opencontainers.image.source"' <<<"$labels")" = 'https://github.com/n8n-io/n8n'
+          test "$(jq -r '."org.opencontainers.image.version"' <<<"$labels")" = "$release"
+          test "$(docker run --rm --network none --entrypoint n8n "$image" --version | tail -1)" = "$release"
+          revision=$(jq -r '."org.opencontainers.image.revision" // empty' <<<"$labels")
+          if [ -n "$revision" ]; then
+            test "$revision" = "$source"
+            echo "Image revision agrees with upstream release $source"
+          else
+            echo "::notice::Release source verified by tag and checksums: $source. Original image provenance remains unverified."
           fi
-          git clone --filter=blob:none https://github.com/n8n-io/n8n.git /tmp/n8n-source
-          cd /tmp/n8n-source
-          git checkout --detach "$revision"
-          git rev-parse HEAD
-          node -p 'JSON.stringify({engines:require("./package.json").engines,packageManager:require("./package.json").packageManager,scripts:require("./package.json").scripts},null,2)'
-          find . -name Dockerfile -not -path '*/node_modules/*'
-          git grep -n -E '"(mongodb|tar|vue-i18n|tedious)"[[:space:]]*:' -- '*package.json' || true
-          echo 'Source discovery only; no production approval.'
+          echo "Release $release, source $source. Source validation only. No production approval." >> "$GITHUB_STEP_SUMMARY"
