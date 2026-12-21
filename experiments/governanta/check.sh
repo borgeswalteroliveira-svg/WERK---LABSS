@@ -41,6 +41,8 @@ tmux -L werk-check new-session -d -s ephemeral 'sleep 45'
 tmux -L werk-check has-session -t ephemeral
 tmux -L werk-check kill-session -t ephemeral
 node -e 'const p=require(process.argv[1]).spawn("/bin/echo",["pty-ok"]);let result="";p.onData(chunk=>result+=chunk);p.onExit(({exitCode})=>{if(exitCode || !result.includes("pty-ok"))process.exitCode=1})' "$base/manager/node_modules/node-pty"
+# Only the temporary child profile ever activates the synthetic webhook.
+timeout 360 python3 -Bu "$base/delivery.py"
 n8n import:workflow --input="$base/fixture.json" > import.log 2>&1
 n8n execute --id=WerkLabSmoke0001 --rawOutput > output.log 2>&1
 n8n start >server.log 2>&1 &

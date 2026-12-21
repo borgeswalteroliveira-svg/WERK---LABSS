@@ -2,7 +2,7 @@ name: WERK Lab integrated simulation
 on:
   workflow_dispatch:
   push:
-    branches: [main, lab/agent-browser-smoke]
+    branches: [main, lab/agent-browser-smoke, lab/core-recovery]
     paths:
       - '.github/workflows/governanta-lab.yml'
       - 'experiments/governanta/**'

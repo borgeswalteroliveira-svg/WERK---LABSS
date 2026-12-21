@@ -1,0 +1,14 @@
+{
+  "id":"WerkLabEvents001",
+  "name":"Synthetic event projection",
+  "active":false,
+  "settings":{"executionOrder":"v1","saveDataSuccessExecution":"none","saveDataErrorExecution":"none","saveManualExecutions":false},
+  "nodes":[
+    {"id":"34871d9a-17e6-48a0-9c06-a231c51af080","name":"Synthetic","webhookId":"3768608f-56a8-4f1b-a69b-ef228fd03342","type":"n8n-nodes-base.webhook","typeVersion":2.3,"position":[0,0],
+     "parameters":{"httpMethod":"POST","path":"werk-synthetic","authentication":"headerAuth","responseMode":"lastNode","responseData":"firstEntryJson","options":{}},
+     "credentials":{"httpHeaderAuth":{"id":"WerkLabAccess001","name":"Ephemeral fixture"}}},
+    {"id":"e7f66041-4c71-46c8-b689-ea8f059fcd35","name":"Project","type":"n8n-nodes-base.set","typeVersion":3.4,"position":[240,0],
+     "parameters":{"mode":"raw","jsonOutput":"={{ { mode: 'simulation', event: $json.body.event, total: $json.body.total, completed: $json.body.completed, open: $json.body.total - $json.body.completed } }}","options":{}}}
+  ],
+  "connections":{"Synthetic":{"main":[[{"node":"Project","type":"main","index":0}]]}}
+}
