@@ -10,6 +10,8 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      GOTOOLCHAIN: go1.26.12
     steps:
       - name: Resolve source and verify fixes
         run: |
@@ -24,6 +26,7 @@ jobs:
           git checkout --detach "$revision"
           echo "Source revision: $revision"
           go version
+          test "$(go env GOVERSION)" = "$GOTOOLCHAIN"
           # Permit unprivileged ICMP datagram sockets only for the ephemeral runner group.
           original_ping_range=$(cat /proc/sys/net/ipv4/ping_group_range)
           trap 'sudo sysctl -w "net.ipv4.ping_group_range=$original_ping_range" >/dev/null' EXIT
@@ -42,6 +45,8 @@ jobs:
           git diff --stat
           go mod verify
           CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/gatus" .
+          go version "$RUNNER_TEMP/gatus" | grep -F "$GOTOOLCHAIN"
+          sha256sum "$RUNNER_TEMP/gatus"
       - name: Build and exercise patched monitoring image
         shell: bash
         run: |
