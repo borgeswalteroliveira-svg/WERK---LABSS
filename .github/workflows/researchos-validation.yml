@@ -1,0 +1,82 @@
+name: ResearchOS isolated validation
+
+on:
+  push:
+    paths:
+      - ".github/workflows/researchos-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: researchos-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Install, test and smoke-test ResearchOS
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout WERK LABSS sandbox
+        uses: actions/checkout@v4
+
+      - name: Checkout upstream ResearchOS (public source)
+        uses: actions/checkout@v4
+        with:
+          repository: LouissMa/researchos
+          path: researchos
+
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: "researchos/pyproject.toml"
+
+      - name: Install ResearchOS with development dependencies
+        working-directory: researchos
+        run: uv sync --extra dev --locked
+
+      - name: Lint
+        working-directory: researchos
+        run: uv run ruff check .
+
+      - name: Format check
+        working-directory: researchos
+        run: uv run ruff format --check .
+
+      - name: Offline unit and integration tests
+        working-directory: researchos
+        run: uv run pytest -m "not network"
+
+      - name: End-to-end offline discovery demo
+        working-directory: researchos
+        run: uv run python examples/offline_discovery.py
+
+      - name: Retrieval benchmark
+        working-directory: researchos
+        run: uv run python -m benchmarks.run_eval
+
+      - name: Reviewer benchmark
+        working-directory: researchos
+        run: uv run python -m benchmarks.run_reviewer_eval
+
+      - name: FastAPI health smoke test
+        working-directory: researchos
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv run researchos serve --host 127.0.0.1 --port 8765 > /tmp/researchos-api.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8765/health; then
+              echo
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/researchos-api.log
+          exit 1
