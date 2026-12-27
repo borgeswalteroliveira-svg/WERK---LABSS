@@ -31,6 +31,8 @@ jobs:
         working-directory: experiments/governanta/flow
         run: |
           set -euo pipefail
+          node -e "const fs=require('fs'),p=require('./package.json'); Object.assign(p.overrides,{'axios@>=1.0.0 <=1.21.1':'^1.21.2','domutils@<=4.0.2':'^4.0.3','parse5@>=7.0.0 <=8.1.0':'^8.1.1'}); fs.writeFileSync('package.json',JSON.stringify(p))"
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           npm ci --ignore-scripts --no-audit --no-fund
           npm audit --omit=dev --audit-level=high
           export npm_config_nodedir="$(dirname "$(dirname "$(command -v node)")")"
